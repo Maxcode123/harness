@@ -4,11 +4,12 @@ import subprocess
 from functools import partial
 from pathlib import Path
 
+from harness.tools.const import (
+    DEFAULT_TIMEOUT_SECONDS,
+    MAX_OUTPUT_CHARS,
+    MAX_TIMEOUT_SECONDS,
+)
 from harness.tools.tool import Tool
-
-MAX_OUTPUT_CHARS = 30_000
-DEFAULT_TIMEOUT_SECONDS = 120
-MAX_TIMEOUT_SECONDS = 600
 
 
 def shell_tools(root: Path) -> list[Tool]:

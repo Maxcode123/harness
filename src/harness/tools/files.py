@@ -1,11 +1,8 @@
 from functools import partial
 from pathlib import Path
 
+from harness.tools.const import MAX_LIST_ENTRIES, MAX_READ_CHARS, SKIPPED_DIRS
 from harness.tools.tool import Tool
-
-MAX_READ_CHARS = 100_000
-MAX_LIST_ENTRIES = 1_000
-SKIPPED_DIRS = frozenset({".git", ".venv", "__pycache__", "node_modules"})
 
 
 def file_tools(root: Path) -> list[Tool]:
