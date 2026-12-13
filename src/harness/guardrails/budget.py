@@ -11,12 +11,16 @@ class TaskBudget:
         self.max_steps = max_steps
         self.max_tokens = max_tokens
         self.steps = 0
-        self.tokens = 0
+        self.usage = LLMUsage()
+
+    @property
+    def tokens(self) -> int:
+        return self.usage.total_tokens
 
     def record(self, usage: LLMUsage) -> None:
         """Count one model call and the tokens it used."""
         self.steps += 1
-        self.tokens += usage.total_tokens
+        self.usage += usage
 
     def exhausted(self) -> str | None:
         """Why the task may not make another model call, or None if it may."""

@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from harness.const import HISTORY_FILE, HISTORY_LENGTH
+from harness.llm.client import LLMUsage
 from harness.tools import ToolCall
 
 
@@ -58,8 +59,27 @@ def format_tool_call(call: ToolCall, max_arg_chars: int = 60) -> str:
     return f"{call.name}({', '.join(args)})"
 
 
+def print_usage(steps: int, u: LLMUsage) -> None:
+    """One dim line with the model calls and tokens used so far."""
+    calls = "call" if steps == 1 else "calls"
+    print(
+        dim(
+            f"[{steps} model {calls} · {u.input_tokens:,} in · "
+            f"{u.output_tokens:,} out · {u.total_tokens:,} total]"
+        )
+    )
+
+
 def yellow(text: str) -> str:
+    return _ansi(text, "33")
+
+
+def dim(text: str) -> str:
+    return _ansi(text, "2")
+
+
+def _ansi(text: str, code: str) -> str:
     # Plain text when piped or when NO_COLOR is set (https://no-color.org).
     if not sys.stdout.isatty() or os.getenv("NO_COLOR"):
         return text
-    return f"\033[33m{text}\033[0m"
+    return f"\033[{code}m{text}\033[0m"

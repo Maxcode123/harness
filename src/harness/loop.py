@@ -2,11 +2,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from harness.const import DEFAULT_MAX_TOKENS
-from harness.display import enable_input_history, print_tool_call
+from harness.display import enable_input_history, print_tool_call, print_usage
 from harness.errors import HarnessError
 from harness.guardrails import TaskBudget, ask_permission, needs_permission
 from harness.llm.anthropic_client import AnthropicClient
-from harness.llm.client import LLMClient, LLMClientConfig, LLMStopReason
+from harness.llm.client import LLMClient, LLMClientConfig, LLMStopReason, LLMUsage
 from harness.tools import Tool, ToolCall, ToolResult, run_tool
 from harness.tools.files import file_tools
 from harness.tools.shell import shell_tools
@@ -21,9 +21,10 @@ def load_client(tools: Sequence[Tool]) -> LLMClient:
     return AnthropicClient(config, tools)
 
 
-def run_exchange(client: LLMClient, tools: Sequence[Tool], user_input: str) -> str:
+def run_exchange(
+    client: LLMClient, tools: Sequence[Tool], user_input: str, budget: TaskBudget
+) -> str:
     """Send the user's message, then run tools until the model gives a final answer."""
-    budget = TaskBudget()
     response = client.send_message(user_input)
     budget.record(response.usage)
 
@@ -57,6 +58,7 @@ if __name__ == "__main__":
     enable_input_history()
     tools = load_tools()
     client = load_client(tools)
+    session_steps, session_usage = 0, LLMUsage()
     try:
         while True:
             user_input = input("\n> ")
@@ -64,17 +66,22 @@ if __name__ == "__main__":
             if len(user_input.strip()) == 0:
                 continue
 
+            budget = TaskBudget()
             try:
-                text = run_exchange(client, tools, user_input)
+                text = run_exchange(client, tools, user_input, budget)
             except KeyboardInterrupt:
                 client.abort_exchange()
-                print("\n[Interrupted; this exchange was discarded.]")
-                continue
+                text = "\n[Interrupted; this exchange was discarded.]"
             except HarnessError as e:
-                print(f"\n[Error: {e}]")
-                continue
+                text = f"\n[Error: {e}]"
+            else:
+                text = f"\nharness: {text}"
 
-            print("\nharness:", text)
+            # Discarded exchanges still used tokens, so they count toward the session.
+            session_steps += budget.steps
+            session_usage += budget.usage
+            print(text)
+            print_usage(session_steps, session_usage)
 
     except KeyboardInterrupt, EOFError:
         print("\nClosing harness")
