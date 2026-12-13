@@ -1,7 +1,32 @@
+import atexit
 import os
 import sys
+from pathlib import Path
 
+from harness.const import HISTORY_FILE, HISTORY_LENGTH
 from harness.tools import ToolCall
+
+
+def enable_input_history(path: Path = HISTORY_FILE) -> None:
+    """Let the up/down arrows recall earlier inputs, kept across sessions in path."""
+    try:
+        import readline  # Importing it is what gives input() line editing and history.
+    except ImportError:  # Not available on Windows.
+        return
+
+    readline.set_history_length(HISTORY_LENGTH)
+    try:
+        readline.read_history_file(path)
+    except FileNotFoundError:
+        pass
+
+    def save() -> None:
+        try:
+            readline.write_history_file(path)
+        except OSError as e:
+            print(f"[Could not save input history to {path}: {e}]")
+
+    atexit.register(save)
 
 
 def print_tool_call(call: ToolCall) -> None:

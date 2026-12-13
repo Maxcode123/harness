@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from harness.const import DEFAULT_MAX_TOKENS, MAX_TOOL_ROUNDS
-from harness.display import print_tool_call
+from harness.display import enable_input_history, print_tool_call
 from harness.errors import HarnessError
 from harness.llm.anthropic_client import AnthropicClient
 from harness.llm.client import LLMClient, LLMClientConfig, LLMStopReason
@@ -40,6 +40,7 @@ def run_exchange(client: LLMClient, tools: Sequence[Tool], user_input: str) -> s
 
 
 if __name__ == "__main__":
+    enable_input_history()
     tools = load_tools()
     client = load_client(tools)
     try:
