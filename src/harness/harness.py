@@ -1,14 +1,18 @@
+import os
+import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from harness.const import DEFAULT_MAX_TOKENS, MAX_TOOL_ROUNDS
 from harness.errors import HarnessError
 from harness.llm.anthropic_client import AnthropicClient
 from harness.llm.client import LLMClient, LLMClientConfig, LLMStopReason
-from harness.tools import Tool, run_tool
+from harness.tools import Tool, ToolCall, run_tool
+from harness.tools.files import file_tools
 
 
 def load_tools() -> list[Tool]:
-    return []
+    return file_tools(Path.cwd())
 
 
 def load_client(tools: Sequence[Tool]) -> LLMClient:
@@ -27,10 +31,31 @@ def run_exchange(client: LLMClient, tools: Sequence[Tool], user_input: str) -> s
             return f"[Stopped after {MAX_TOOL_ROUNDS} tool rounds; this exchange was discarded.]"
         rounds += 1
 
-        results = [run_tool(tools, call) for call in response.tool_calls]
+        results = []
+        for call in response.tool_calls:
+            print(yellow(f"[tool] {format_tool_call(call)}"))
+            results.append(run_tool(tools, call))
         response = client.send_message(results)
 
     return response.text
+
+
+def yellow(text: str) -> str:
+    # Plain text when piped or when NO_COLOR is set (https://no-color.org).
+    if not sys.stdout.isatty() or os.getenv("NO_COLOR"):
+        return text
+    return f"\033[33m{text}\033[0m"
+
+
+def format_tool_call(call: ToolCall, max_arg_chars: int = 60) -> str:
+    """One-line view of a tool call, e.g. read_file(path='a.txt'), with long arguments cut short."""
+    args = []
+    for name, value in call.input.items():
+        shown = repr(value)
+        if len(shown) > max_arg_chars:
+            shown = shown[: max_arg_chars - 1] + "…"
+        args.append(f"{name}={shown}")
+    return f"{call.name}({', '.join(args)})"
 
 
 if __name__ == "__main__":
