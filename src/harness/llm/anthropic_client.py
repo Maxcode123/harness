@@ -1,11 +1,18 @@
 import os
+from collections.abc import Sequence
 from enum import StrEnum
 
 import anthropic
-from anthropic.types.beta import BetaMessageParam
+from anthropic import omit
+from anthropic.types.beta import (
+    BetaMessageParam,
+    BetaToolParam,
+    BetaToolResultBlockParam,
+)
 
-from harness.llm.client import LLMClientConfig, LLMResponse
-from harness.llm.errors import UnconfiguredLLMCredentialsError
+from harness.llm.client import LLMClientConfig, LLMResponse, LLMStopReason
+from harness.llm.errors import LLMRequestError, UnconfiguredLLMCredentialsError
+from harness.tools import Tool, ToolCall, ToolResult
 
 
 class AnthropicLLMModel(StrEnum):
@@ -16,46 +23,117 @@ class AnthropicLLMModel(StrEnum):
 
 DEFAULT_MODEL = AnthropicLLMModel.HAIKU_5_5
 
+_STOP_REASONS = {
+    "end_turn": LLMStopReason.END_TURN,
+    "tool_use": LLMStopReason.TOOL_USE,
+    "max_tokens": LLMStopReason.MAX_TOKENS,
+    "refusal": LLMStopReason.REFUSAL,
+}
+
 
 class AnthropicClient:
     """LLMClient backed by the Anthropic Messages API.
 
     Keeps the conversation history so each call to send_message continues the
-    same chat.
+    same chat. An exchange is a user message plus any tool rounds that follow it;
+    if one fails part-way, the whole exchange is dropped so the history never ends
+    on a tool_use without its tool_result.
     """
 
-    def __init__(self, config: LLMClientConfig) -> None:
+    def __init__(self, config: LLMClientConfig, tools: Sequence[Tool]) -> None:
         self.config = config
+        self.tools = list(tools)
+        self._tool_params: list[BetaToolParam] = [
+            {
+                "name": t.name,
+                "description": t.description,
+                "input_schema": t.input_schema,
+            }
+            for t in self.tools
+        ]
         self._model = config.model or DEFAULT_MODEL
         self._client = None
         self._messages: list[BetaMessageParam] = []
+        self._exchange_start: int | None = (
+            None  # history length before the open exchange's user message
+        )
 
-    def send_message(self, message: str) -> LLMResponse:
-        self._messages.append({"role": "user", "content": message})
+    def send_message(self, message: str | list[ToolResult]) -> LLMResponse:
+        if isinstance(message, str):
+            self._exchange_start = len(self._messages)
+            self._messages.append({"role": "user", "content": message})
+        else:
+            if not message or self._exchange_start is None:
+                raise ValueError(
+                    "tool results must answer the tool calls of the exchange in progress"
+                )
+            results: list[BetaToolResultBlockParam] = [
+                {
+                    "type": "tool_result",
+                    "tool_use_id": r.tool_call_id,
+                    "content": r.content,
+                    "is_error": r.is_error,
+                }
+                for r in message
+            ]
+            self._messages.append({"role": "user", "content": results})
 
         try:
             response = self._get_client().beta.messages.create(
                 model=self._model,
                 max_tokens=self.config.max_tokens,
                 messages=self._messages,
+                tools=self._tool_params or omit,
             )
-        except anthropic.APIError, UnconfiguredLLMCredentialsError:
-            # Drop the unanswered user turn so the history stays valid for the next call.
-            self._messages.pop()
+        except anthropic.APIError as e:
+            self.abort_exchange()
+            raise LLMRequestError(str(e)) from e
+        except UnconfiguredLLMCredentialsError:
+            self.abort_exchange()
             raise
 
         if response.stop_reason == "refusal":
-            self._messages.pop()
-            return LLMResponse(text="[Claude declined to respond to this request.]")
+            self.abort_exchange()
+            return LLMResponse(
+                text="[Claude declined to respond to this request.]",
+                stop_reason=LLMStopReason.REFUSAL,
+            )
+
+        content = response.content
+        if response.stop_reason == "max_tokens" and any(
+            b.type == "tool_use" for b in content
+        ):
+            # A tool call cut off mid-input can't be answered; keep only what came before it.
+            content = [b for b in content if b.type != "tool_use"]
+            if not any(b.type == "text" and b.text for b in content):
+                self.abort_exchange()
+                return LLMResponse(
+                    text="[Response truncated mid tool call: max_tokens reached.]",
+                    stop_reason=LLMStopReason.MAX_TOKENS,
+                )
 
         # Append the full content (thinking blocks included), not just the text,
         # so the history stays append-only.
-        self._messages.append({"role": "assistant", "content": response.content})
+        self._messages.append({"role": "assistant", "content": content})
 
-        text = "".join(block.text for block in response.content if block.type == "text")
-        if response.stop_reason == "max_tokens":
+        stop_reason = _STOP_REASONS.get(response.stop_reason or "", LLMStopReason.OTHER)
+        if stop_reason != LLMStopReason.TOOL_USE:
+            self._exchange_start = None
+
+        text = "".join(b.text for b in content if b.type == "text")
+        if stop_reason == LLMStopReason.MAX_TOKENS:
             text += "\n[Response truncated: max_tokens reached.]"
-        return LLMResponse(text=text)
+        tool_calls = [
+            ToolCall(id=b.id, name=b.name, input=b.input)
+            for b in content
+            if b.type == "tool_use"
+        ]
+        return LLMResponse(text=text, stop_reason=stop_reason, tool_calls=tool_calls)
+
+    def abort_exchange(self) -> None:
+        if self._exchange_start is not None:
+            del self._messages[self._exchange_start :]
+            self._exchange_start = None
 
     def _get_client(self) -> anthropic.Anthropic:
         if self._client is None:

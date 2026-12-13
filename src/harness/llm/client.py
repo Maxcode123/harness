@@ -1,10 +1,23 @@
+from enum import StrEnum
 from typing import Protocol
 
 from pydantic import BaseModel
 
+from harness.tools import ToolCall, ToolResult
+
+
+class LLMStopReason(StrEnum):
+    END_TURN = "end_turn"
+    TOOL_USE = "tool_use"
+    MAX_TOKENS = "max_tokens"
+    REFUSAL = "refusal"
+    OTHER = "other"
+
 
 class LLMResponse(BaseModel):
     text: str
+    stop_reason: LLMStopReason
+    tool_calls: list[ToolCall] = []
 
 
 type LLMModel = str
@@ -16,4 +29,10 @@ class LLMClientConfig(BaseModel):
 
 
 class LLMClient(Protocol):
-    def send_message(self, message: str) -> LLMResponse: ...
+    def send_message(self, message: str | list[ToolResult]) -> LLMResponse:
+        """Send a user message, or the results of the tool calls from the previous response."""
+        ...
+
+    def abort_exchange(self) -> None:
+        """Drop the exchange in progress (the last user message and any tool rounds after it)."""
+        ...
