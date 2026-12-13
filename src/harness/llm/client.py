@@ -16,6 +16,7 @@ class LLMStopReason(StrEnum):
 
 class LLMUsage(BaseModel):
     input_tokens: int = 0  # cached input included
+    cached_input_tokens: int = 0  # the part of input_tokens read from the cache
     output_tokens: int = 0
 
     @property
@@ -25,6 +26,7 @@ class LLMUsage(BaseModel):
     def __add__(self, other: LLMUsage) -> LLMUsage:
         return LLMUsage(
             input_tokens=self.input_tokens + other.input_tokens,
+            cached_input_tokens=self.cached_input_tokens + other.cached_input_tokens,
             output_tokens=self.output_tokens + other.output_tokens,
         )
 
@@ -45,10 +47,23 @@ class LLMClientConfig(BaseModel):
 
 
 class LLMClient(Protocol):
+    @property
+    def context_tokens(self) -> int:
+        """Tokens the conversation held after the last model call, its reply included."""
+        ...
+
     def send_message(self, message: str | list[ToolResult]) -> LLMResponse:
         """Send a user message, or the results of the tool calls from the previous response."""
         ...
 
     def abort_exchange(self) -> None:
         """Drop the exchange in progress (the last user message and any tool rounds after it)."""
+        ...
+
+    def compact(self, instructions: str) -> LLMUsage:
+        """Replace the history with a summary the model writes following instructions.
+
+        Mid-exchange, the exchange's user message and the pending tool calls are kept,
+        so the tool results can still be sent. Returns the tokens the summary used.
+        """
         ...

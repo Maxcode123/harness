@@ -4,11 +4,8 @@ import subprocess
 from functools import partial
 from pathlib import Path
 
-from harness.tools.const import (
-    DEFAULT_TIMEOUT_SECONDS,
-    MAX_OUTPUT_CHARS,
-    MAX_TIMEOUT_SECONDS,
-)
+from harness.const import MAX_RESULT
+from harness.tools.const import DEFAULT_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS
 from harness.tools.git_hooks import git_env
 from harness.tools.tool import Tool
 
@@ -26,7 +23,7 @@ def shell_tools(root: Path) -> list[Tool]:
                 "directory, so cd and environment variables do not carry over between calls. "
                 "The command gets no stdin, so interactive programs will not work. "
                 f"It is killed after timeout seconds (default {DEFAULT_TIMEOUT_SECONDS}, "
-                f"at most {MAX_TIMEOUT_SECONDS}). Output longer than {MAX_OUTPUT_CHARS} "
+                f"at most {MAX_TIMEOUT_SECONDS}). Output longer than {MAX_RESULT:,} "
                 "characters is cut down to its start and end. Git adds a Co-Authored-By "
                 "trailer for harness to every commit made this way."
             ),
@@ -76,13 +73,13 @@ def bash(
     except subprocess.TimeoutExpired:
         _kill_group(process)
         output, _ = process.communicate()
-        return _with_note(_truncate(output), f"[Killed after {timeout} seconds.]")
+        return _with_note(output, f"[Killed after {timeout} seconds.]")
     except BaseException:  # Ctrl+C included: don't leave the command running.
         _kill_group(process)
         process.wait()
         raise
 
-    output = _truncate(output)
+    # Long output is cut to its start and end by the harness, along with every tool result.
     if process.returncode != 0:
         return _with_note(output, f"[Exit code: {process.returncode}]")
     return output or "(no output)"
@@ -97,11 +94,3 @@ def _kill_group(process: subprocess.Popen[str]) -> None:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
-
-
-def _truncate(output: str) -> str:
-    if len(output) <= MAX_OUTPUT_CHARS:
-        return output
-    half = MAX_OUTPUT_CHARS // 2
-    omitted = len(output) - 2 * half
-    return f"{output[:half]}\n[{omitted} characters omitted.]\n{output[-half:]}"

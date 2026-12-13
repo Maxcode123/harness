@@ -2,6 +2,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from harness.const import DEFAULT_MAX_TOKENS
+from harness.context import clip_result, compact_if_needed
+from harness.context.const import COMPACT_AT
 from harness.display import enable_input_history, print_tool_call, print_usage
 from harness.errors import HarnessError
 from harness.guardrails import TaskBudget, ask_permission, needs_permission
@@ -25,6 +27,7 @@ def run_exchange(
     client: LLMClient, tools: Sequence[Tool], user_input: str, budget: TaskBudget
 ) -> str:
     """Send the user's message, then run tools until the model gives a final answer."""
+    compact_if_needed(client, budget)
     response = client.send_message(user_input)
     budget.record(response.usage)
 
@@ -33,7 +36,10 @@ def run_exchange(
             client.abort_exchange()
             return f"[Stopped after {reason}; this exchange was discarded.]"
 
-        results = [run_guarded_tool(tools, call) for call in response.tool_calls]
+        results = [
+            clip_result(run_guarded_tool(tools, call)) for call in response.tool_calls
+        ]
+        compact_if_needed(client, budget)
         response = client.send_message(results)
         budget.record(response.usage)
 
@@ -81,7 +87,7 @@ if __name__ == "__main__":
             session_steps += budget.steps
             session_usage += budget.usage
             print(text)
-            print_usage(session_steps, session_usage)
+            print_usage(session_steps, session_usage, client.context_tokens, COMPACT_AT)
 
     except KeyboardInterrupt, EOFError:
         print("\nClosing harness")

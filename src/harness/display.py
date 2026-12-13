@@ -59,15 +59,26 @@ def format_tool_call(call: ToolCall, max_arg_chars: int = 60) -> str:
     return f"{call.name}({', '.join(args)})"
 
 
-def print_usage(steps: int, u: LLMUsage) -> None:
-    """One dim line with the model calls and tokens used so far."""
+def print_usage(steps: int, u: LLMUsage, context_tokens: int, compact_at: int) -> None:
+    """One dim line with the model calls and tokens used so far, and the context's size
+    against the size at which it is compacted."""
     calls = "call" if steps == 1 else "calls"
     print(
         dim(
-            f"[{steps} model {calls} · {u.input_tokens:,} in · "
-            f"{u.output_tokens:,} out · {u.total_tokens:,} total]"
+            f"[{steps} model {calls} · {u.input_tokens:,} in "
+            f"({u.cached_input_tokens:,} cached) · "
+            f"{u.output_tokens:,} out · {u.total_tokens:,} total · "
+            f"context {context_tokens:,}/{compact_at:,}]"
         )
     )
+
+
+def print_compacting(context_tokens: int) -> None:
+    print(dim(f"[Context at {context_tokens:,} tokens; compacting the conversation…]"))
+
+
+def print_compacted(summary_tokens: int) -> None:
+    print(dim(f"[Compacted: a {summary_tokens:,}-token summary replaces the history.]"))
 
 
 def yellow(text: str) -> str:

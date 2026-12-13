@@ -1,7 +1,8 @@
 from functools import partial
 from pathlib import Path
 
-from harness.tools.const import MAX_LIST_ENTRIES, MAX_READ_CHARS, SKIPPED_DIRS
+from harness.const import MAX_RESULT
+from harness.tools.const import MAX_LIST_ENTRIES, SKIPPED_DIRS
 from harness.tools.tool import Tool
 
 
@@ -13,8 +14,8 @@ def file_tools(root: Path) -> list[Tool]:
             name="read_file",
             description=(
                 "Read a UTF-8 text file and return its contents. "
-                f"Paths are relative to the working directory; files longer than {MAX_READ_CHARS} "
-                "characters are truncated."
+                "Paths are relative to the working directory; files longer than "
+                f"{MAX_RESULT:,} characters are cut short, with a note saying so."
             ),
             input_schema={
                 "type": "object",
@@ -111,13 +112,18 @@ def file_tools(root: Path) -> list[Tool]:
 
 def read_file(root: Path, path: str) -> str:
     with _resolve(root, path).open(encoding="utf-8") as f:
-        text = f.read(MAX_READ_CHARS + 1)
+        text = f.read(MAX_RESULT + 1)
 
-    if len(text) > MAX_READ_CHARS:
-        return (
-            text[:MAX_READ_CHARS] + f"\n[Truncated after {MAX_READ_CHARS} characters.]"
-        )
+    if len(text) > MAX_RESULT:
+        # The note counts toward the limit, so the result fits in the context whole.
+        return text[: MAX_RESULT - len(_TRUNCATED_NOTE)] + _TRUNCATED_NOTE
     return text
+
+
+_TRUNCATED_NOTE = (
+    f"\n[Truncated: the file is longer than {MAX_RESULT:,} characters. "
+    "Read the rest in parts with bash, e.g. sed -n '400,600p' or grep -n.]"
+)
 
 
 def write_file(root: Path, path: str, content: str) -> str:
