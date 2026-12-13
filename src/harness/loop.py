@@ -8,10 +8,11 @@ from harness.llm.anthropic_client import AnthropicClient
 from harness.llm.client import LLMClient, LLMClientConfig, LLMStopReason
 from harness.tools import Tool, run_tool
 from harness.tools.files import file_tools
+from harness.tools.shell import shell_tools
 
 
 def load_tools() -> list[Tool]:
-    return file_tools(Path.cwd())
+    return file_tools(Path.cwd()) + shell_tools(Path.cwd())
 
 
 def load_client(tools: Sequence[Tool]) -> LLMClient:
