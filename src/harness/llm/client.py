@@ -14,10 +14,20 @@ class LLMStopReason(StrEnum):
     OTHER = "other"
 
 
+class LLMUsage(BaseModel):
+    input_tokens: int = 0  # cached input included
+    output_tokens: int = 0
+
+    @property
+    def total_tokens(self) -> int:
+        return self.input_tokens + self.output_tokens
+
+
 class LLMResponse(BaseModel):
     text: str
     stop_reason: LLMStopReason
     tool_calls: list[ToolCall] = []
+    usage: LLMUsage = LLMUsage()
 
 
 type LLMModel = str

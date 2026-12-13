@@ -1,12 +1,13 @@
 from collections.abc import Sequence
 from pathlib import Path
 
-from harness.const import DEFAULT_MAX_TOKENS, MAX_TOOL_ROUNDS
+from harness.const import DEFAULT_MAX_TOKENS
 from harness.display import enable_input_history, print_tool_call
 from harness.errors import HarnessError
+from harness.guardrails import TaskBudget, ask_permission, needs_permission
 from harness.llm.anthropic_client import AnthropicClient
 from harness.llm.client import LLMClient, LLMClientConfig, LLMStopReason
-from harness.tools import Tool, run_tool
+from harness.tools import Tool, ToolCall, ToolResult, run_tool
 from harness.tools.files import file_tools
 from harness.tools.shell import shell_tools
 
@@ -22,22 +23,34 @@ def load_client(tools: Sequence[Tool]) -> LLMClient:
 
 def run_exchange(client: LLMClient, tools: Sequence[Tool], user_input: str) -> str:
     """Send the user's message, then run tools until the model gives a final answer."""
+    budget = TaskBudget()
     response = client.send_message(user_input)
+    budget.record(response.usage)
 
-    rounds = 0
     while response.stop_reason == LLMStopReason.TOOL_USE and response.tool_calls:
-        if rounds == MAX_TOOL_ROUNDS:
+        if reason := budget.exhausted():
             client.abort_exchange()
-            return f"[Stopped after {MAX_TOOL_ROUNDS} tool rounds; this exchange was discarded.]"
-        rounds += 1
+            return f"[Stopped after {reason}; this exchange was discarded.]"
 
-        results = []
-        for call in response.tool_calls:
-            print_tool_call(call)
-            results.append(run_tool(tools, call))
+        results = [run_guarded_tool(tools, call) for call in response.tool_calls]
         response = client.send_message(results)
+        budget.record(response.usage)
 
     return response.text
+
+
+def run_guarded_tool(tools: Sequence[Tool], call: ToolCall) -> ToolResult:
+    """Run one tool call, asking the user first if the tool is in ASK_FIRST."""
+    if needs_permission(call):
+        if not ask_permission(call):
+            return ToolResult(
+                tool_call_id=call.id,
+                content="The user denied permission to run this tool call.",
+                is_error=True,
+            )
+    else:
+        print_tool_call(call)
+    return run_tool(tools, call)
 
 
 if __name__ == "__main__":

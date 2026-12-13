@@ -10,7 +10,7 @@ from anthropic.types.beta import (
     BetaToolResultBlockParam,
 )
 
-from harness.llm.client import LLMClientConfig, LLMResponse, LLMStopReason
+from harness.llm.client import LLMClientConfig, LLMResponse, LLMStopReason, LLMUsage
 from harness.llm.errors import LLMRequestError, UnconfiguredLLMCredentialsError
 from harness.tools import Tool, ToolCall, ToolResult
 
@@ -92,11 +92,20 @@ class AnthropicClient:
             self.abort_exchange()
             raise
 
+        u = response.usage
+        usage = LLMUsage(
+            input_tokens=u.input_tokens
+            + (u.cache_creation_input_tokens or 0)
+            + (u.cache_read_input_tokens or 0),
+            output_tokens=u.output_tokens,
+        )
+
         if response.stop_reason == "refusal":
             self.abort_exchange()
             return LLMResponse(
                 text="[Claude declined to respond to this request.]",
                 stop_reason=LLMStopReason.REFUSAL,
+                usage=usage,
             )
 
         content = response.content
@@ -110,6 +119,7 @@ class AnthropicClient:
                 return LLMResponse(
                     text="[Response truncated mid tool call: max_tokens reached.]",
                     stop_reason=LLMStopReason.MAX_TOKENS,
+                    usage=usage,
                 )
 
         # Append the full content (thinking blocks included), not just the text,
@@ -128,7 +138,9 @@ class AnthropicClient:
             for b in content
             if b.type == "tool_use"
         ]
-        return LLMResponse(text=text, stop_reason=stop_reason, tool_calls=tool_calls)
+        return LLMResponse(
+            text=text, stop_reason=stop_reason, tool_calls=tool_calls, usage=usage
+        )
 
     def abort_exchange(self) -> None:
         if self._exchange_start is not None:
