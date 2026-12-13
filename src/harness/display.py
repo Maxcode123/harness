@@ -29,6 +29,20 @@ def enable_input_history(path: Path = HISTORY_FILE) -> None:
     atexit.register(save)
 
 
+def input_without_history(prompt: str = "") -> str:
+    """input(), but the line typed is not added to the up/down arrow history."""
+    try:
+        import readline
+    except ImportError:  # Not available on Windows: no history to keep out of.
+        return input(prompt)
+
+    readline.set_auto_history(False)
+    try:
+        return input(prompt)
+    finally:
+        readline.set_auto_history(True)
+
+
 def print_tool_call(call: ToolCall) -> None:
     print(yellow(f"[tool] {format_tool_call(call)}"))
 
