@@ -13,4 +13,4 @@ install:
 	uv sync
 
 chat:
-	uv run --env-file .env python -m harness.harness
+	uv run --env-file .env python -m harness.loop
