@@ -9,12 +9,14 @@ from harness.tools.const import (
     MAX_OUTPUT_CHARS,
     MAX_TIMEOUT_SECONDS,
 )
+from harness.tools.git_hooks import git_env
 from harness.tools.tool import Tool
 
 
 def shell_tools(root: Path) -> list[Tool]:
     """A tool to run bash commands, starting in root. Commands are not confined to root."""
     root = root.resolve()
+    env = git_env()
     return [
         Tool(
             name="bash",
@@ -25,7 +27,8 @@ def shell_tools(root: Path) -> list[Tool]:
                 "The command gets no stdin, so interactive programs will not work. "
                 f"It is killed after timeout seconds (default {DEFAULT_TIMEOUT_SECONDS}, "
                 f"at most {MAX_TIMEOUT_SECONDS}). Output longer than {MAX_OUTPUT_CHARS} "
-                "characters is cut down to its start and end."
+                "characters is cut down to its start and end. Git adds a Co-Authored-By "
+                "trailer for harness to every commit made this way."
             ),
             input_schema={
                 "type": "object",
@@ -41,12 +44,17 @@ def shell_tools(root: Path) -> list[Tool]:
                 },
                 "required": ["command"],
             },
-            run=partial(bash, root),
+            run=partial(bash, root, env),
         )
     ]
 
 
-def bash(root: Path, command: str, timeout: int = DEFAULT_TIMEOUT_SECONDS) -> str:
+def bash(
+    root: Path,
+    env: dict[str, str],
+    command: str,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> str:
     if not 1 <= timeout <= MAX_TIMEOUT_SECONDS:
         raise ValueError(f"timeout must be between 1 and {MAX_TIMEOUT_SECONDS} seconds")
 
@@ -55,6 +63,7 @@ def bash(root: Path, command: str, timeout: int = DEFAULT_TIMEOUT_SECONDS) -> st
     process = subprocess.Popen(
         ["bash", "-c", command],
         cwd=root,
+        env=env,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
