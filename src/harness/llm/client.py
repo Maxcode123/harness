@@ -23,7 +23,7 @@ class LLMUsage(BaseModel):
     def total_tokens(self) -> int:
         return self.input_tokens + self.output_tokens
 
-    def __add__(self, other: LLMUsage) -> LLMUsage:
+    def __add__(self, other: "LLMUsage") -> "LLMUsage":
         return LLMUsage(
             input_tokens=self.input_tokens + other.input_tokens,
             cached_input_tokens=self.cached_input_tokens + other.cached_input_tokens,
@@ -44,6 +44,7 @@ type LLMModel = str
 class LLMClientConfig(BaseModel):
     model: LLMModel | None = None  # None -> the provider's own default
     max_tokens: int
+    system_prompt: str | None = None
 
 
 class LLMClient(Protocol):

@@ -9,6 +9,7 @@ from harness.errors import HarnessError
 from harness.guardrails import TaskBudget, ask_permission, needs_permission
 from harness.llm.anthropic_client import AnthropicClient
 from harness.llm.client import LLMClient, LLMClientConfig, LLMStopReason, LLMUsage
+from harness.prompt import system_prompt
 from harness.tools import Tool, ToolCall, ToolResult, run_tool
 from harness.tools.files import file_tools
 from harness.tools.shell import shell_tools
@@ -19,7 +20,9 @@ def load_tools() -> list[Tool]:
 
 
 def load_client(tools: Sequence[Tool]) -> LLMClient:
-    config = LLMClientConfig(max_tokens=DEFAULT_MAX_TOKENS)
+    config = LLMClientConfig(
+        max_tokens=DEFAULT_MAX_TOKENS, system_prompt=system_prompt(Path.cwd())
+    )
     return AnthropicClient(config, tools)
 
 
@@ -89,5 +92,5 @@ if __name__ == "__main__":
             print(text)
             print_usage(session_steps, session_usage, client.context_tokens, COMPACT_AT)
 
-    except KeyboardInterrupt, EOFError:
+    except (KeyboardInterrupt, EOFError):
         print("\nClosing harness")

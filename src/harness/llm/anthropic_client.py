@@ -37,7 +37,7 @@ class AnthropicClient:
     if one fails part-way, the whole exchange is dropped so the history never ends
     on a tool_use without its tool_result.
 
-    compact() swaps the history for a summary, sent as the system prompt from then on.
+    compact() swaps the history for a summary, sent after the system prompt from then on.
     An exchange aborted after it compacted keeps that summary, which covers the
     exchange's work up to the compaction.
     """
@@ -175,7 +175,7 @@ class AnthropicClient:
             return self._get_client().beta.messages.create(
                 model=self._model,
                 max_tokens=self.config.max_tokens,
-                system=_SUMMARY_INTRO + self._summary if self._summary else omit,
+                system=self._system() or omit,
                 messages=messages,
                 tools=self._tool_params or omit,
                 # Caches the request up to its last block, so the next call, which repeats
@@ -188,6 +188,16 @@ class AnthropicClient:
         except UnconfiguredLLMCredentialsError:
             self.abort_exchange()
             raise
+
+    def _system(self) -> list[BetaTextBlockParam]:
+        """The system prompt, then the summary of the compacted history if there is one.
+        The prompt goes first so every request starts with it unchanged, and it stays cached."""
+        blocks: list[BetaTextBlockParam] = []
+        if self.config.system_prompt:
+            blocks.append({"type": "text", "text": self.config.system_prompt})
+        if self._summary:
+            blocks.append({"type": "text", "text": _SUMMARY_INTRO + self._summary})
+        return blocks
 
     def _get_client(self) -> anthropic.Anthropic:
         if self._client is None:
