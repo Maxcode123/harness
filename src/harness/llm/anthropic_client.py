@@ -1,6 +1,5 @@
 import os
 from collections.abc import Sequence
-from enum import StrEnum
 
 import anthropic
 from anthropic import omit
@@ -13,17 +12,9 @@ from anthropic.types.beta import (
 )
 
 from harness.llm.client import LLMClientConfig, LLMResponse, LLMStopReason, LLMUsage
+from harness.llm.const import DEFAULT_ANTHROPIC_MODEL
 from harness.llm.errors import LLMRequestError, UnconfiguredLLMCredentialsError
 from harness.tools import Tool, ToolCall, ToolResult
-
-
-class AnthropicLLMModel(StrEnum):
-    OPUS_5_5 = "claude-opus-5-5"
-    SONNET_5_5 = "claude-sonnet-5-5"
-    HAIKU_5_5 = "claude-haiku-5-5"
-
-
-DEFAULT_MODEL = AnthropicLLMModel.HAIKU_5_5
 
 _STOP_REASONS = {
     "end_turn": LLMStopReason.END_TURN,
@@ -62,7 +53,7 @@ class AnthropicClient:
             }
             for t in self.tools
         ]
-        self._model = config.model or DEFAULT_MODEL
+        self._model = config.model or DEFAULT_ANTHROPIC_MODEL
         self._client = None
         self._messages: list[BetaMessageParam] = []
         self._exchange_start: int | None = (
