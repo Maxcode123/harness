@@ -13,12 +13,14 @@ from harness.phases import PhaseRunner
 from harness.phases.const import LEAD
 from harness.prompt import system_prompt
 from harness.tools import Tool
+from harness.tools.const import MEMORY_DIR
 from harness.tools.files import file_tools
+from harness.tools.memory import memory_tools
 from harness.tools.shell import shell_tools
 
 
 def load_tools() -> list[Tool]:
-    return file_tools(Path.cwd()) + shell_tools(Path.cwd())
+    return file_tools(Path.cwd()) + shell_tools(Path.cwd()) + memory_tools(MEMORY_DIR)
 
 
 def load_client(tools: Sequence[Tool]) -> LLMClient:

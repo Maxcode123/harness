@@ -1,3 +1,5 @@
+from pathlib import Path
+
 # File tools
 MAX_LIST_ENTRIES = 1_000
 SKIPPED_DIRS = frozenset({".git", ".venv", "__pycache__", "node_modules"})
@@ -5,6 +7,14 @@ SKIPPED_DIRS = frozenset({".git", ".venv", "__pycache__", "node_modules"})
 # Shell tools
 DEFAULT_TIMEOUT_SECONDS = 120
 MAX_TIMEOUT_SECONDS = 600
+
+# Memory tools
+# Kept in the home directory, as it is about the user and lasts across projects.
+MEMORY_DIR = Path.home() / ".harness"
+MEMORY_FILE = "memory.md"
+MAX_FACT = 500  # characters in one saved fact
+# Characters in the whole memory. Below MAX_RESULT, so load_memory is never cut short.
+MAX_MEMORY = 10_000
 
 # Git
 CO_AUTHOR_TRAILER = "Co-Authored-By: Harness (https://github.com/Maxcode123/harness)"
