@@ -10,8 +10,9 @@ class TaskBudget:
     ) -> None:
         self.max_steps = max_steps
         self.max_tokens = max_tokens
-        self.steps = 0
-        self.usage = LLMUsage()
+        self.steps = 0  # model calls the task made itself
+        self.phase_steps = 0  # model calls made by the phases it ran
+        self.usage = LLMUsage()  # the phases' included
 
     @property
     def tokens(self) -> int:
@@ -21,6 +22,12 @@ class TaskBudget:
         """Count one model call and the tokens it used."""
         self.steps += 1
         self.usage += usage
+
+    def add_phase(self, phase: "TaskBudget") -> None:
+        """Count a phase this task ran. Its tokens count against this task's limit; its
+        model calls don't, as the phase had a limit of its own."""
+        self.phase_steps += phase.steps
+        self.usage += phase.usage
 
     def exhausted(self) -> str | None:
         """Why the task may not make another model call, or None if it may."""
